@@ -14,7 +14,7 @@ This report follows the work from the first real Firebase setup, through install
 | Area | Status |
 |---|---|
 | `flutter analyze` | 0 issues |
-| `flutter test` | **674 / 674 pass** (46 suites) |
+| `flutter test` | **681 / 681 pass** (48 suites) |
 | `flutter build web --no-tree-shake-icons` | clean |
 | `flutter build apk --debug` | clean |
 | `flutter build ios --debug --no-codesign` | clean |
@@ -22,7 +22,7 @@ This report follows the work from the first real Firebase setup, through install
 | iPad Air 11-inch (M4) | release build installed, opens from the home screen; voice capture + Gemini confirmed working by the user |
 | Cloud AI | `gemini-3.1-flash-lite` first, `gemini-3.8-flash` as fallback, through Firebase AI Logic on Web, Android and iOS |
 
-Test count over time: 431 → 486 → 503 → 540 → 541 → 545 → 606 → 616 → 617 → 635 → 640 → 642 → 663 → 668 → 669 → 673 → 674.
+Test count over time: 431 → 486 → 503 → 540 → 541 → 545 → 606 → 616 → 617 → 635 → 640 → 642 → 663 → 668 → 669 → 673 → 674 → 681.
 
 ---
 
@@ -166,6 +166,11 @@ The built web app was run in the browser against the real Firebase project (App 
 - **Mislabelled Nano answers:** the Firebase SDK prints its inference source as `On Device` / `In Cloud` (with a space). The Android bridge matched `ON_DEVICE`, so real Gemini Nano answers were reported as cloud. It now compares the SDK constant itself.
 - The Nano download tile keeps showing progress after you tap Download (it used to flip back to the button while AICore was still starting), and shows download errors.
 
+### Phase 17. Pull-to-refresh, self-healing sync and real offline voice
+- **Pull-to-refresh** on Home, Expenses, Matcher and Settle reads the group from the server and reports *new expenses*, *up to date* or *offline (saved copy)*. The live listener now re-attaches by itself with backoff after an error or a dropped stream, and the app catches up with the group on every return to the foreground.
+- **Offline voice on the S26+:** in Airplane Mode the on-device recognizer (Android System Intelligence / SODA) failed with `error 13, language pack unavailable` because the app asked for `en-US` while the phone only had the **en-GB** model installed. Offline dictation now goes straight to the on-device recognizer and uses whichever English model is installed; **Settings → Offline voice (English)** shows it and can download `en-US`. Verified on the S26+ in Airplane Mode: the recognizer loads the en-GB pack, listens and ends cleanly (spoken transcription itself still to be confirmed by the user).
+- Also in this round: the debug App Check tokens for the S26+ and the iPad Air were registered in Firebase (not stored in the repository), and the build was reinstalled on both devices.
+
 ---
 
 ## 3. How to build and install
@@ -194,7 +199,8 @@ Each device needs its own App Check debug token registered in the Firebase conso
 - The Galaxy S22+ has not yet been re-tested with the **live transcript preview** in everyday use beyond the first check, and no latency numbers for the audio call were captured yet.
 - On the iPad, the **camera and photo-library flows**, group sync and the Settle/repayment screens were not exercised in this phase.
 - The **debug-token App Check mode** is for developer devices only. A store release needs DeviceCheck / App Attest (or Play Integrity on Android) configured in Firebase.
-- The audio path needs a network. Without one, or after a failed call, the app uses offline dictation (English only).
+- The audio path needs a network. Without one, or after a failed call, the app uses offline dictation (English only, with whichever English on-device model the phone has; Android 13+ can download `en-US` from Settings).
+- Pull-to-refresh has been checked by tests and on the web build; a two-device refresh (one phone adds, the other pulls) has not been filmed yet.
 - A shorter, unrelated partial in offline dictation is treated as a new utterance, which could misfire on a rare mis-hearing.
 - Firebase client config files (`google-services.json`, `GoogleService-Info.plist`, `firebase_options.dart`) are in the repository. They contain client API keys, not server secrets, but they should be restricted in Google Cloud and App Check should be enforced before a public release. No App Check debug tokens are stored in the repository.
 

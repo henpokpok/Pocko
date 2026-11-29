@@ -10,7 +10,7 @@
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase%20AI%20Logic-Hybrid%20Inference-FFCA28?logo=firebase&logoColor=black)](#runtime-firebase-ai-logic-verification-for-hackathon-judges)
 [![Flutter 3.x](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Platforms](https://img.shields.io/badge/Platforms-Web%20%7C%20Android%20%7C%20iOS%20%2F%20iPadOS-10B981)](#target-platforms)
-[![Tests Passing](https://img.shields.io/badge/Tests-674%2F674%20Passed%20(100%25)-10B981?logo=checkmarx)](#testing--verification)
+[![Tests Passing](https://img.shields.io/badge/Tests-681%2F681%20Passed%20(100%25)-10B981?logo=checkmarx)](#testing--verification)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Hackathon](https://img.shields.io/badge/%23BuildHybridAI-2026%20Global%20Entry-6366F1)](#)
 
@@ -137,6 +137,8 @@ Judges inspecting this repository can verify that **official Firebase AI Logic S
 * **Cloud Firestore Real-Time Group Sync ([`lib/services/sync/squad_sync_service.dart`](lib/services/sync/squad_sync_service.dart))**:
   - Live synchronization keyed by a per-install random 6-digit Group Code under `trips/{squadCode}`. Echo-free (writer ids), deletions propagate, joiners get their own identity (kept until the cloud copy lists them), a freshly created group always listens to its own code, and bank slips never leave the device.
   - Enabled with offline persistence: `FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true)`.
+  - **Pull-to-refresh on every tab** (Home, Expenses, Matcher, Settle): pulling down reads the group document straight from the server (`SquadSyncService.refreshTrip`, `Source.server`) and says what happened: *"2 new expenses from the group"*, *"Up to date with the group"*, or *"Offline: showing the copy saved on this device"*.
+  - **Self-healing live sync:** if the snapshot listener errors or ends, `TripController` re-attaches it with backoff (3 s, 6 s, 12 s ... up to 60 s), and the app quietly catches up with the group whenever it returns to the foreground (`AppLifecycleListener.onResume`).
 * **Firebase Anonymous Authentication ([`lib/main.dart`](lib/main.dart))**:
   - Frictionless anonymous device authentication (`signInAnonymously()`) on app launch.
 * **Firebase App Check ([`lib/main.dart`](lib/main.dart))**:
@@ -150,10 +152,10 @@ Judges inspecting this repository can verify that **official Firebase AI Logic S
 ## 🧑‍⚖️ Judge Quick Tour (2 minutes, no microphone needed)
 
 0. **Open the live app: [https://pocko-hybrid-ai.web.app](https://pocko-hybrid-ai.web.app)** (or run it yourself with `flutter run -d chrome`). The app opens on an animated **landing story** of three illustrated scenes (log live at a café offline in 3 s, a bank slip snapping onto its waiting expense, and the on-device privacy shield masking `•••• 4829`). Tap **Try Tokyo Demo Trip** for pre-loaded data in one click, or **Skip / Next ➔ Set up my trip** to create your own trip (name, destination that auto-pairs the currency, home currency, friends as name tags: *no app install needed for friends*). **Manage Group ➔ New Trip / Setup Wizard** reopens it any time.
-1. Tap the glowing **+**. Type something like *Dinner 1 thousand yen, Alex paid, split with Maya and Liam* (or tap the mic: online it records ONE continuous clip and sends it to Gemini audio; a 5 s thinking pause never cuts it) and press **Confirm**. Pocko juggles while your words shimmer, then returns your sentence with glowing item, price and category pills and a telemetry pill: `🟢 On-Device AI • Gemini Nano` or `☁️ Cloud Gemini • gemini-3.1-flash-lite • 1.8 s`. Tapping a pill once selects that expense (no keyboard); tapping it again, or the pencil, edits it. If no real model can answer (for example offline on a phone without Gemini Nano) a red banner explains why and offers Try again; Pocko never guesses with a regex.
+1. Tap the glowing **+**. Type something like *Dinner 1 thousand yen, Alex paid, split with Maya and Liam* (or tap the mic: online it records ONE continuous clip and sends it to Gemini audio; a 5 s thinking pause never cuts it. In Airplane Mode it dictates with the phone's on-device English model, see *Settings → Offline voice*) and press **Confirm**. Pocko juggles while your words shimmer, then returns your sentence with glowing item, price and category pills and a telemetry pill: `🟢 On-Device AI • Gemini Nano` or `☁️ Cloud Gemini • gemini-3.1-flash-lite • 1.8 s`. Tapping a pill once selects that expense (no keyboard); tapping it again, or the pencil, edits it. If no real model can answer (for example offline on a phone without Gemini Nano) a red banner explains why and offers Try again; Pocko never guesses with a regex.
 2. Tap any pill to edit it instantly (item name or price). Tapping an item also focuses it: the friend avatars and the **paid by** chip below follow the focused item. Press **Confirm** again: a short **Logged** beat, then the overlay fades back to the live page. Home, Expenses and Settle all update at once (and **Undo** is one tap away).
 3. Open **Matcher**. Grade Pocko's pairs with **✓ Correct** / **✕ Wrong** (the Wrong sheet offers other slips, a gallery pick, sample slips or *Paid in Cash*), or run **Sample Slips**: *Card alert • TeamLab* (local AI, PII masked, exact match) and *Paris bistro receipt (EUR)* (itemized cloud fallback, converted to ¥). Cards end with `🟢 (Local) • 71ms` / `☁️ (Cloud) • 640ms` style footers; the pending-slip count lives on the Matcher icon in the navigation bar.
-4. On **Expenses**, scrub the date strip (*All Dates*, *Pre-Trip*, each trip day) to see that day's total. On **Settle**, read each directional transfer lane (debtor ➔ amount ➔ creditor), expand *Why this amount?* to see exactly which expenses make it up, then press **Record Payment** (or **+ Record Repayment** for any money that changed hands, optionally with a slip photo): balances and charts recalculate immediately and the payment appears in **Repayment History** (**Undo** is one tap away).
+4. Pull down on any tab to catch up with the group (*"1 new expense from the group"* / *"Up to date"*). On **Expenses**, scrub the date strip (*All Dates*, *Pre-Trip*, each trip day) to see that day's total. On **Settle**, read each directional transfer lane (debtor ➔ amount ➔ creditor), expand *Why this amount?* to see exactly which expenses make it up, then press **Record Payment** (or **+ Record Repayment** for any money that changed hands, optionally with a slip photo): balances and charts recalculate immediately and the payment appears in **Repayment History** (**Undo** is one tap away).
 5. Tap the terminal icon for the **Diagnostic Sandbox**: it probes the *real* runtime (Chrome Prompt API / Firebase / native bridge), shows live Remote Config values and lets you force each inference mode.
 
 ---
@@ -248,17 +250,17 @@ flowchart TD
 | **Cloud Auth** | Firebase Auth | `firebase_auth: ^7.0.1` | Anonymous device authentication |
 | **Security & Verification** | Firebase App Check | `firebase_app_check: ^0.5.1` | Token attestation & reCAPTCHA Enterprise (Fraud Defense) protection |
 | **Dynamic Configuration** | Firebase Remote Config | `firebase_remote_config: ^7.0.1` | Remote AI policy overrides without app updates |
-| **Automated Testing** | Flutter Test | `flutter_test` | 46 test suites (674 tests) covering logic, services, widgets, layouts |
+| **Automated Testing** | Flutter Test | `flutter_test` | 48 test suites (681 tests) covering logic, services, widgets, layouts |
 
 ---
 
 ## 🧪 Testing & Verification
 
-Pocko maintains a **100% pass rate across 46 test suites (674 unit, service and widget tests)**:
+Pocko maintains a **100% pass rate across 48 test suites (681 unit, service and widget tests)**:
 
 ```bash
 flutter analyze   # No issues found!
-flutter test      # 00:08 +674: All tests passed!
+flutter test      # 00:24 +681: All tests passed!
 flutter build web --no-tree-shake-icons   # ✓ Built build/web
 ```
 
@@ -283,7 +285,8 @@ flutter build web --no-tree-shake-icons   # ✓ Built build/web
 | `real_ai_hardening_test` | `"Eat Ramen with Maya and Liam for 8 thousand yen"` always gives title `Ramen`, ¥8,000, `MEAL`, split `You, Maya, Liam` (offline parser **and** the `ExpenseNormalizer` that repairs real model answers: member-name titles, leading verbs, dropped multipliers); `gemini-3.8-flash` + thinking off verified in the Kotlin, Swift, JS and Dart sources (no `gemini-2.5-flash` left); Manual Expense asks `HybridAiService.suggestCategory` after the 2.5 s pause |
 | `selector_and_toast_test` | `PockoSelector` popovers capped at 320 px, scrolling, instant search above 5 options (filter, "No matches", clear); `showPockoToast` pill card (icon, message, detail, shrinking bar, Undo), guaranteed 5 s auto-dismiss with an action button, replacement; `(3) Liam, Maya, Alex` formatting with ellipsis |
 | `capture_nine_point_test` | Typing 0 -> 1 -> N characters never drops focus or re-creates the `TextField`; member-name pills share the title/price pill size, weight, padding and radius; explicit selected names; the celebratory **Logged** beat (burst, confetti, spring pill, 950 ms); mascot sizes 96-112 px (headers) and 140-160 px (empty states) incl. 320 px phones; the 3 illustrated landing scenes |
-| `group_sync_listener_test` | Live group sync wiring with an in-memory Firestore stand-in: a trip created right after the app starts listens to its own code (not the starting code), the wizard keeps listening, and a joiner stays in the member list until the cloud copy contains them |
+| `group_sync_listener_test` | Live group sync wiring with an in-memory Firestore stand-in: pull-to-refresh outcomes (new expenses counted, up to date, offline keeps the local copy), the listener re-attaching by itself after it drops, a trip created right after the app starts listens to its own code (not the starting code), the wizard keeps listening, and a joiner stays in the member list until the cloud copy contains them |
+| `sync_refresh_and_offline_voice_test` | Pull-to-refresh is on every tab; the **Offline voice (English)** Settings tile offers Download when Android's on-device speech model is missing, reads Ready afterwards, and hides on platforms without an on-device recognizer |
 | `itemized_split_test` | **Unequal dish splits**: `"Sushiro dinner, I paid: mine 1200, Maya salmon 1800, Liam udon 950"` is ONE `¥3,950` expense with `customSplits`, never three; ordinary sentences stay un-itemized; the normalizer collapses a model that split the bill and drops invented shares; name → member-id mapping; `shareFractions` sum to 1; net balances, transfer plan, pair breakdown and repayments follow each person's own dish; photo size guard for the 1 MiB Firestore limit |
 | `permissions_and_repayment_test` | **Host vs guest**: the creator device is the host; guests cannot edit / delete the host's entries (polite message) but can edit their own; Lock Guest Edits; host-only member removal and reset; legacy trips stay open; swipe / tap blocking and the 👑 Host badge + lock switch in Manage Group; `recordRepayment` validation, live deduction from net balances and creator-only undo |
 | `editor_redesign_and_perf_test` | Redesigned expense sheet (currency pill inside Amount, themed date / time pickers, searchable Category + Paid By selectors, Equal Split vs Custom Amounts with live total and validation), Receipt / Slip photo (camera + gallery via an injectable picker, preview, full screen, remove, permission errors), landing footer hidden while the keyboard is open, country flags in the destination picker, hidden tabs run no tickers |
