@@ -21,8 +21,12 @@ class OfflineSpeechStatus {
   final int progress;
   final String error;
 
+  /// On-device models already on the phone, e.g. `en-GB`.
+  final List<String> installedLanguages;
+
   const OfflineSpeechStatus({
     required this.available,
+    this.installedLanguages = const [],
     this.installed = false,
     this.pending = false,
     this.unknown = false,
@@ -35,12 +39,31 @@ class OfflineSpeechStatus {
 
   bool get downloading => downloadState == 'downloading';
   bool get scheduled => downloadState == 'scheduled' || pending;
-  bool get ready => installed || downloadState == 'done';
+
+  /// The English model offline dictation should use: `en-US` when present,
+  /// else any installed English variant (an en-GB model hears English fine).
+  String? get englishLocale {
+    String norm(String l) => l.replaceAll('_', '-').toLowerCase();
+    for (final l in installedLanguages) {
+      if (norm(l) == 'en-us') return l;
+    }
+    for (final l in installedLanguages) {
+      if (norm(l).startsWith('en-')) return l;
+    }
+    return installed ? 'en-US' : null;
+  }
+
+  bool get ready => englishLocale != null || downloadState == 'done';
 
   factory OfflineSpeechStatus.fromMap(Map<Object?, Object?> m) =>
       OfflineSpeechStatus(
         available: m['available'] == true,
         installed: m['installed'] == true,
+        installedLanguages: ((m['installedLanguages'] as String?) ?? '')
+            .split(',')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList(),
         pending: m['pending'] == true,
         unknown: m['unknown'] == true,
         downloadState: (m['downloadState'] as String?) ?? '',
@@ -70,9 +93,13 @@ class OfflineSpeechPack {
         'offlineSpeechStatus',
         {'locale': locale},
       );
-      return m == null
-          ? OfflineSpeechStatus.unsupported
-          : OfflineSpeechStatus.fromMap(m);
+      if (m == null) return OfflineSpeechStatus.unsupported;
+      debugPrint(
+        '[OfflineSpeech] installed=${m['installedLanguages']} '
+        'pending=${m['pendingLanguages']} state=${m['downloadState']} '
+        'supported=${m['supportedLanguages']}',
+      );
+      return OfflineSpeechStatus.fromMap(m);
     } catch (e) {
       debugPrint('[OfflineSpeech] status failed: $e');
       return OfflineSpeechStatus.unsupported;

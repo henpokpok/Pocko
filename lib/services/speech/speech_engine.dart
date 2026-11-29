@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../network/network_probe.dart';
+import 'offline_speech_pack.dart';
 
 /// Called with the recognizer's words and whether the segment is final.
 typedef SpeechResultCallback = void Function(String words, bool isFinal);
@@ -41,6 +42,8 @@ class PlatformSpeechEngine implements SpeechEngine {
   bool _onDevice = false;
   bool _triedOnDevice = false;
   bool _networkChecked = false;
+  String? _offlineLocale;
+  bool _offlineLocaleResolved = false;
   SpeechResultCallback? _lastResult;
   void Function(double level)? _lastLevel;
 
@@ -81,6 +84,7 @@ class PlatformSpeechEngine implements SpeechEngine {
         if (retryable && !_triedOnDevice && result != null && level != null) {
           _triedOnDevice = true;
           _onDevice = true;
+          _networkChecked = true;
           debugPrint(
             '[STT] ${e.errorMsg}: retrying with the on-device recognizer',
           );
@@ -111,7 +115,13 @@ class PlatformSpeechEngine implements SpeechEngine {
         _triedOnDevice = true;
       }
     }
-    final locale = await _pickLocale();
+    if (_onDevice && !_offlineLocaleResolved) {
+      _offlineLocaleResolved = true;
+      _offlineLocale = (await OfflineSpeechPack.status()).englishLocale;
+    }
+    // Offline, use the English model that is actually installed (the phone
+    // may only have en-GB even when en-US is the online default).
+    final locale = (_onDevice ? _offlineLocale : null) ?? await _pickLocale();
     return _speech.listen(
       onResult: (r) => onResult(r.recognizedWords, r.finalResult),
       onSoundLevelChange: onSoundLevel,

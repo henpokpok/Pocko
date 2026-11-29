@@ -218,11 +218,10 @@ class HybridAiPlugin : FlutterPlugin, MethodCallHandler {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
         }
 
+    /** Exact locale only: an installed en-GB pack does not make en-US dictation work. */
     private fun matchesLocale(list: List<String>, locale: String): Boolean {
         val want = locale.replace('_', '-').lowercase()
-        val lang = want.substringBefore('-')
-        return list.any { it.replace('_', '-').lowercase() == want } ||
-            list.any { it.replace('_', '-').lowercase().substringBefore('-') == lang }
+        return list.any { it.replace('_', '-').lowercase() == want }
     }
 
     private fun handleOfflineSpeechStatus(call: MethodCall, result: Result) {
@@ -265,6 +264,8 @@ class HybridAiPlugin : FlutterPlugin, MethodCallHandler {
                         base["pending"] = matchesLocale(support.pendingOnDeviceLanguages, locale)
                         base["supported"] = matchesLocale(support.supportedOnDeviceLanguages, locale)
                         base["installedLanguages"] = support.installedOnDeviceLanguages.joinToString(",")
+                        base["pendingLanguages"] = support.pendingOnDeviceLanguages.joinToString(",")
+                        base["supportedLanguages"] = support.supportedOnDeviceLanguages.take(40).joinToString(",")
                         if (base["installed"] == true) {
                             speechDownloadState = "done"
                             base["downloadState"] = "done"

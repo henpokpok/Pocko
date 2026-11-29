@@ -460,8 +460,12 @@ class _OfflineVoiceTileState extends State<OfflineVoiceTile> {
     if (s == null || !s.available) return const SizedBox.shrink();
     final String subtitle;
     final err = _error ?? (s.error.isEmpty ? null : s.error);
+    final model = s.englishLocale;
     if (s.ready) {
-      subtitle = 'Ready. The mic works in Airplane Mode.';
+      subtitle =
+          model != null && model.toLowerCase().replaceAll('_', '-') != 'en-us'
+          ? 'Ready (English model $model). The mic works in Airplane Mode.'
+          : 'Ready. The mic works in Airplane Mode.';
     } else if (s.downloading) {
       subtitle = s.progress > 0
           ? 'Downloading… ${s.progress}%'
