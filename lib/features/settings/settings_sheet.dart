@@ -13,6 +13,7 @@ import '../onboarding/onboarding_screen.dart';
 import '../squad/join_group_sheet.dart';
 import '../squad/rename_member_sheet.dart';
 import '../trip/trip_controller.dart';
+import '../../services/speech/offline_speech_pack.dart';
 
 /// App settings: your display name, joining or creating a trip, and the
 /// demo-safe "Replay Landing Page".
@@ -178,6 +179,8 @@ class _SettingsBody extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           const OnDeviceAiTile(),
+          const SizedBox(height: 10),
+          const OfflineVoiceTile(),
           const SizedBox(height: 22),
           Align(
             child: TextButton.icon(
@@ -389,6 +392,140 @@ class _OnDeviceAiTileState extends ConsumerState<OnDeviceAiTile> {
               child: const Text('Download'),
             ),
           if (s.isDownloading)
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Offline voice (English)": Android's on-device speech model, which the mic
+/// uses in Airplane Mode. Hidden on phones without an on-device recognizer.
+class OfflineVoiceTile extends StatefulWidget {
+  const OfflineVoiceTile({super.key});
+
+  @override
+  State<OfflineVoiceTile> createState() => _OfflineVoiceTileState();
+}
+
+class _OfflineVoiceTileState extends State<OfflineVoiceTile> {
+  OfflineSpeechStatus? _status;
+  String? _error;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final s = await OfflineSpeechPack.status();
+    if (!mounted) return;
+    setState(() => _status = s);
+    _poll?.cancel();
+    if (s.downloading) {
+      _poll = Timer(const Duration(seconds: 2), _refresh);
+    }
+  }
+
+  Future<void> _download() async {
+    setState(() {
+      _error = null;
+      _status = const OfflineSpeechStatus(
+        available: true,
+        downloadState: 'downloading',
+      );
+    });
+    final err = await OfflineSpeechPack.download();
+    if (!mounted) return;
+    if (err != null) setState(() => _error = err);
+    _poll?.cancel();
+    _poll = Timer(const Duration(seconds: 1), _refresh);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _status;
+    if (s == null || !s.available) return const SizedBox.shrink();
+    final String subtitle;
+    final err = _error ?? (s.error.isEmpty ? null : s.error);
+    if (s.ready) {
+      subtitle = 'Ready. The mic works in Airplane Mode.';
+    } else if (s.downloading) {
+      subtitle = s.progress > 0
+          ? 'Downloading… ${s.progress}%'
+          : 'Downloading… keep the app open and stay online.';
+    } else if (s.scheduled) {
+      subtitle = 'Queued by Android. It finishes on Wi-Fi; check back in a few minutes.';
+    } else if (err != null) {
+      subtitle = 'Download did not finish: $err';
+    } else {
+      subtitle =
+          'Not on this phone yet. Download it once so the mic works with no '
+          'internet.';
+    }
+    final canDownload = !s.ready && !s.downloading;
+    return Container(
+      key: const ValueKey('settings_offline_voice'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.borderColor),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            s.ready ? Icons.mic_rounded : Icons.download_for_offline_rounded,
+            color: AppTheme.primaryEmeraldDark,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Offline voice (English)',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    color: AppTheme.textSlate,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (canDownload)
+            FilledButton(
+              key: const ValueKey('download_offline_voice_button'),
+              onPressed: _download,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.primaryEmerald,
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: Text(s.scheduled ? 'Retry' : 'Download'),
+            ),
+          if (s.downloading)
             const SizedBox(
               width: 22,
               height: 22,

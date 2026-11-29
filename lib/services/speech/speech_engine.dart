@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
+import '../network/network_probe.dart';
+
 /// Called with the recognizer's words and whether the segment is final.
 typedef SpeechResultCallback = void Function(String words, bool isFinal);
 
@@ -38,6 +40,7 @@ class PlatformSpeechEngine implements SpeechEngine {
   // on-device recognizer once, silently, before telling the user.
   bool _onDevice = false;
   bool _triedOnDevice = false;
+  bool _networkChecked = false;
   SpeechResultCallback? _lastResult;
   void Function(double level)? _lastLevel;
 
@@ -99,6 +102,15 @@ class PlatformSpeechEngine implements SpeechEngine {
   }) async {
     _lastResult = onResult;
     _lastLevel = onSoundLevel;
+    // Airplane Mode: go straight to the on-device recognizer instead of
+    // failing once on the network one first.
+    if (!_networkChecked) {
+      _networkChecked = true;
+      if (!kIsWeb && !await NetworkProbe.check()) {
+        _onDevice = true;
+        _triedOnDevice = true;
+      }
+    }
     final locale = await _pickLocale();
     return _speech.listen(
       onResult: (r) => onResult(r.recognizedWords, r.finalResult),

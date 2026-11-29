@@ -1,6 +1,12 @@
 package com.hybridtrip.ai.travmate
 
 import android.content.Context
+import android.content.Intent
+import android.speech.ModelDownloadListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -92,6 +98,8 @@ class HybridAiPlugin : FlutterPlugin, MethodCallHandler {
             "parseExpenseText" -> handleParseExpenseText(call, result)
             "onDeviceStatus" -> handleOnDeviceStatus(result)
             "downloadOnDeviceModel" -> handleDownloadOnDeviceModel(result)
+            "offlineSpeechStatus" -> handleOfflineSpeechStatus(call, result)
+            "downloadOfflineSpeech" -> handleDownloadOfflineSpeech(call, result)
             else -> result.notImplemented()
         }
     }
@@ -193,6 +201,154 @@ class HybridAiPlugin : FlutterPlugin, MethodCallHandler {
             }
         }
         result.success(hashMapOf<String, Any>("started" to true, "state" to "downloading"))
+    }
+
+    // --- Offline voice: Android's on-device speech model ---------------------------------------
+    // In Airplane Mode the app dictates with SpeechRecognizer.createOnDeviceSpeechRecognizer,
+    // which only works once the on-device language model is installed. Samsung's keyboard
+    // "Voice input" pack is a different engine, so the app checks and downloads this one itself.
+
+    @Volatile private var speechDownloadState: String? = null // downloading | scheduled | done | error
+    @Volatile private var speechDownloadProgress = 0
+    @Volatile private var speechDownloadError: String? = null
+
+    private fun speechIntent(locale: String): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+        }
+
+    private fun matchesLocale(list: List<String>, locale: String): Boolean {
+        val want = locale.replace('_', '-').lowercase()
+        val lang = want.substringBefore('-')
+        return list.any { it.replace('_', '-').lowercase() == want } ||
+            list.any { it.replace('_', '-').lowercase().substringBefore('-') == lang }
+    }
+
+    private fun handleOfflineSpeechStatus(call: MethodCall, result: Result) {
+        val ctx = context ?: return result.success(hashMapOf<String, Any>("available" to false))
+        val locale = call.argument<String>("locale") ?: "en-US"
+        val base = hashMapOf<String, Any>(
+            "sdk" to Build.VERSION.SDK_INT,
+            "downloadState" to (speechDownloadState ?: ""),
+            "progress" to speechDownloadProgress,
+            "error" to (speechDownloadError ?: ""),
+        )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+        ) {
+            base["available"] = false
+            return result.success(base)
+        }
+        base["available"] = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            // No support query before Android 13: the recognizer itself will tell.
+            base["installed"] = false
+            base["unknown"] = true
+            return result.success(base)
+        }
+        var answered = false
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+        fun finish(map: HashMap<String, Any>) {
+            if (answered) return
+            answered = true
+            try { recognizer.destroy() } catch (_: Throwable) {}
+            result.success(map)
+        }
+        try {
+            recognizer.checkRecognitionSupport(
+                speechIntent(locale),
+                ctx.mainExecutor,
+                object : RecognitionSupportCallback {
+                    override fun onSupportResult(support: RecognitionSupport) {
+                        base["installed"] = matchesLocale(support.installedOnDeviceLanguages, locale)
+                        base["pending"] = matchesLocale(support.pendingOnDeviceLanguages, locale)
+                        base["supported"] = matchesLocale(support.supportedOnDeviceLanguages, locale)
+                        base["installedLanguages"] = support.installedOnDeviceLanguages.joinToString(",")
+                        if (base["installed"] == true) {
+                            speechDownloadState = "done"
+                            base["downloadState"] = "done"
+                        }
+                        finish(base)
+                    }
+
+                    override fun onError(error: Int) {
+                        base["installed"] = false
+                        base["unknown"] = true
+                        base["checkError"] = error
+                        finish(base)
+                    }
+                },
+            )
+        } catch (e: Throwable) {
+            base["installed"] = false
+            base["unknown"] = true
+            base["checkError"] = -1
+            finish(base)
+        }
+    }
+
+    private fun handleDownloadOfflineSpeech(call: MethodCall, result: Result) {
+        val ctx = context ?: return result.error("UNAVAILABLE", "No context", null)
+        val locale = call.argument<String>("locale") ?: "en-US"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+        ) {
+            return result.error(
+                "UNSUPPORTED",
+                "This phone cannot download an on-device speech model (Android 13+ needed)",
+                null,
+            )
+        }
+        if (speechDownloadState == "downloading") {
+            return result.success(hashMapOf<String, Any>("started" to false, "state" to "downloading"))
+        }
+        speechDownloadError = null
+        speechDownloadProgress = 0
+        speechDownloadState = "downloading"
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                recognizer.triggerModelDownload(
+                    speechIntent(locale),
+                    ctx.mainExecutor,
+                    object : ModelDownloadListener {
+                        override fun onProgress(completedPercent: Int) {
+                            speechDownloadProgress = completedPercent
+                        }
+
+                        override fun onSuccess() {
+                            speechDownloadProgress = 100
+                            speechDownloadState = "done"
+                            try { recognizer.destroy() } catch (_: Throwable) {}
+                        }
+
+                        override fun onScheduled() {
+                            // Waits for Wi-Fi / charging: the system finishes it later.
+                            speechDownloadState = "scheduled"
+                            try { recognizer.destroy() } catch (_: Throwable) {}
+                        }
+
+                        override fun onError(error: Int) {
+                            speechDownloadState = "error"
+                            speechDownloadError = "Download failed (code $error). Check the internet connection."
+                            try { recognizer.destroy() } catch (_: Throwable) {}
+                        }
+                    },
+                )
+            } else {
+                // Android 13: fire-and-forget; the system shows its own download UI.
+                recognizer.triggerModelDownload(speechIntent(locale))
+                speechDownloadState = "scheduled"
+                recognizer.destroy()
+            }
+            result.success(hashMapOf<String, Any>("started" to true, "state" to speechDownloadState!!))
+        } catch (e: Throwable) {
+            speechDownloadState = "error"
+            speechDownloadError = e.message ?: e.javaClass.simpleName
+            try { recognizer.destroy() } catch (_: Throwable) {}
+            result.error("DOWNLOAD_FAILED", speechDownloadError, null)
+        }
     }
 
     private fun handleParseExpenseText(call: MethodCall, result: Result) {

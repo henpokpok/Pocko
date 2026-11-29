@@ -63,9 +63,7 @@ class PlaceholderHome extends ConsumerWidget {
                   ),
                   child: Column(
                     children: [
-                      PockoMascot(
-                        size: PockoSizes.hero(context),
-                      ),
+                      PockoMascot(size: PockoSizes.hero(context)),
                       const SizedBox(height: 14),
                       Text(
                         upcoming

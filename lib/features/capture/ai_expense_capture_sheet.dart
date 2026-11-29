@@ -296,16 +296,17 @@ class _AiExpenseCaptureSheetState extends ConsumerState<AiExpenseCaptureSheet>
     if (m.contains('language_unavailable') ||
         m.contains('language_not_supported')) {
       _failVoice(
-        'No offline speech pack for this mic button (Speech Services by '
-        'Google, English US). Tap the text box and use your keyboard\'s mic '
-        'key instead: Samsung voice input works offline.',
+        'Offline voice needs the English speech model on this phone. '
+        'Connect once and tap Settings → Offline voice → Download, then the '
+        'mic works in Airplane Mode. For now, type your expense.',
       );
       return;
     }
     if (m.contains('network') || m.contains('server')) {
       _failVoice(
-        'No connection and no offline speech pack. Turn off airplane mode for '
-        'Gemini voice, or use your keyboard\'s mic key / type.',
+        'No connection, and the offline English speech model is not on this '
+        'phone yet. Connect once and download it in Settings → Offline voice, '
+        'or type your expense.',
       );
       return;
     }

@@ -82,6 +82,7 @@ class TripController extends Notifier<TripState> {
     ref.onDispose(() {
       _disposed = true;
       _saveTimer?.cancel();
+      _reconnectTimer?.cancel();
       _syncSubscription?.cancel();
     });
 
@@ -151,8 +152,12 @@ class TripController extends Notifier<TripState> {
   // Sync plumbing
   // ---------------------------------------------------------------------------
 
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
+
   void _listenToSync(String squadCode) {
     _syncSubscription?.cancel();
+    _reconnectTimer?.cancel();
     if (!_syncService.isAvailable) {
       state = state.copyWith(syncStatus: SyncStatus.offline);
       return;
@@ -163,6 +168,7 @@ class TripController extends Notifier<TripState> {
         .listen(
           (update) {
             if (_disposed) return;
+            _reconnectAttempts = 0;
             if (update == null) {
               // Document does not exist yet: publish ours so friends can join.
               state = state.copyWith(syncStatus: SyncStatus.live);
@@ -175,11 +181,66 @@ class TripController extends Notifier<TripState> {
             }
             _applyRemote(update);
           },
-          onError: (_) {
-            if (_disposed) return;
-            state = state.copyWith(syncStatus: SyncStatus.offline);
-          },
+          onError: (_) => _scheduleReconnect(squadCode),
+          // A listener that ends (permission hiccup, network drop on web)
+          // would otherwise leave the group silently stale.
+          onDone: () => _scheduleReconnect(squadCode),
         );
+  }
+
+  /// Re-attaches the live listener after 3 s, 6 s, 12 s ... (max 60 s), as
+  /// long as this device is still in the same group.
+  void _scheduleReconnect(String squadCode) {
+    if (_disposed) return;
+    _syncSubscription = null;
+    state = state.copyWith(syncStatus: SyncStatus.offline);
+    _reconnectTimer?.cancel();
+    final seconds = min(60, 3 * (1 << min(_reconnectAttempts, 5)));
+    _reconnectAttempts++;
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      if (_disposed || !state.hasTrip || state.squadCode != squadCode) return;
+      _listenToSync(squadCode);
+    });
+  }
+
+  /// Pull-to-refresh / app-resume catch-up: reads the group from the server,
+  /// applies anything new and makes sure the live listener is attached.
+  Future<TripRefreshResult> refreshFromCloud() async {
+    if (!state.hasTrip) {
+      return const TripRefreshResult(TripRefreshOutcome.noGroup);
+    }
+    if (!_syncService.isAvailable) {
+      return const TripRefreshResult(TripRefreshOutcome.offline);
+    }
+    final code = state.squadCode;
+    if (_syncSubscription == null) {
+      _reconnectAttempts = 0;
+      _listenToSync(code);
+    }
+    final before = {for (final e in state.trip.expenses) e.id};
+    final result = await _syncService.refreshTrip(code);
+    if (_disposed || state.squadCode != code) {
+      return const TripRefreshResult(TripRefreshOutcome.upToDate);
+    }
+    if (result == null) {
+      return const TripRefreshResult(TripRefreshOutcome.offline);
+    }
+    final update = result.update;
+    if (update == null) {
+      // Nobody has written the group yet: publish ours.
+      _pushSync();
+      return const TripRefreshResult(TripRefreshOutcome.upToDate);
+    }
+    if (result.pending || update.writerId == _writerId) {
+      state = state.copyWith(syncStatus: SyncStatus.live);
+      return const TripRefreshResult(TripRefreshOutcome.upToDate);
+    }
+    _applyRemote(update);
+    final added = state.trip.expenses.where((e) => !before.contains(e.id));
+    return TripRefreshResult(
+      added.isEmpty ? TripRefreshOutcome.upToDate : TripRefreshOutcome.updated,
+      newExpenses: added.length,
+    );
   }
 
   void _applyRemote(TripStateUpdate update) {
@@ -1017,4 +1078,12 @@ class TripController extends Notifier<TripState> {
     _pushSync();
     return JoinSquadResult.created;
   }
+}
+
+enum TripRefreshOutcome { updated, upToDate, offline, noGroup }
+
+class TripRefreshResult {
+  final TripRefreshOutcome outcome;
+  final int newExpenses;
+  const TripRefreshResult(this.outcome, {this.newExpenses = 0});
 }

@@ -24,6 +24,7 @@ import 'pair_breakdown_view.dart';
 import 'repayment_sheet.dart';
 import 'transfer_lane_card.dart';
 import '../trip/trip_state.dart';
+import '../trip/trip_refresh.dart';
 
 class VisualSettleScreen extends ConsumerStatefulWidget {
   const VisualSettleScreen({super.key});
@@ -764,6 +765,7 @@ class _VisualSettleScreenState extends ConsumerState<VisualSettleScreen> {
     );
 
     return TabScrollBody(
+      onRefresh: () => refreshTripFromGroup(context, ref),
       children: [
         header,
         const SizedBox(height: 18),

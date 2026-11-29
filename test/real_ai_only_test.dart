@@ -446,8 +446,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('Speech Services by Google'),
+          find.textContaining('Settings → Offline voice'),
           findsOneWidget,
+          reason: 'the banner says where to download the offline model',
         );
         expect(find.byIcon(Icons.mic_rounded), findsWidgets);
       },
@@ -462,8 +463,11 @@ void main() {
         await settle(tester, 300);
         stt.error('error_network', permanent: true);
         await settle(tester, 500);
-        expect(find.textContaining('no offline speech pack'), findsOneWidget);
-        expect(find.textContaining('keyboard'), findsOneWidget);
+        expect(
+          find.textContaining('offline English speech model'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('type your expense'), findsOneWidget);
       },
     );
 

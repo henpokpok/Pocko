@@ -352,10 +352,7 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const PockoMascot(
-              size: 22,
-              animate: false,
-            ),
+            const PockoMascot(size: 22, animate: false),
             const SizedBox(width: 4),
             Flexible(
               child: Text(

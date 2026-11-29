@@ -32,6 +32,10 @@ class _PockoMainShellState extends ConsumerState<PockoMainShell>
   int _currentTabIndex = PockoTabs.home;
   late final AnimationController _tabFade;
 
+  /// Catches up with the group whenever the app comes back to the foreground
+  /// (phones often pause the live listener while the app is in the background).
+  late final AppLifecycleListener _lifecycle;
+
   static const _tabNames = ['Home', 'Expenses', '', 'Matcher', 'Settle'];
 
   @override
@@ -42,10 +46,15 @@ class _PockoMainShellState extends ConsumerState<PockoMainShell>
       duration: const Duration(milliseconds: 220),
       value: 1.0,
     );
+    _lifecycle = AppLifecycleListener(
+      onResume: () =>
+          ref.read(tripControllerProvider.notifier).refreshFromCloud(),
+    );
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _tabFade.dispose();
     super.dispose();
   }
@@ -264,10 +273,7 @@ class _PockoMainShellState extends ConsumerState<PockoMainShell>
                   ),
                 ),
                 child: const Center(
-                  child: PockoMascot(
-                    size: 30,
-                    animate: false,
-                  ),
+                  child: PockoMascot(size: 30, animate: false),
                 ),
               ),
             if (!narrow) const SizedBox(width: 10),

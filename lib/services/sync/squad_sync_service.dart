@@ -281,6 +281,44 @@ class SquadSyncService {
     }
   }
 
+  /// Pull-to-refresh: reads the group document straight from the server.
+  /// Returns `null` when the server cannot be reached (offline, timeout) so
+  /// the caller can say "showing the saved copy" instead of pretending.
+  /// [TripRefresh.pending] is true while this device still has writes the
+  /// server has not acknowledged; those are applied by the live listener.
+  Future<TripRefresh?> refreshTrip(String squadCode) async {
+    final code = squadCode.trim();
+    if (code.isEmpty) return null;
+    try {
+      final trips = _tripsCollection;
+      if (trips == null) return null;
+      final snapshot = await trips
+          .doc(code)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 8));
+      final data = snapshot.data();
+      if (!snapshot.exists || data == null) {
+        return const TripRefresh(update: null, pending: false);
+      }
+      final pending = snapshot.metadata.hasPendingWrites;
+      if (!pending) {
+        final view = CloudTripView.fromDoc(data);
+        if (view == null) {
+          _baselines.remove(code);
+        } else {
+          _baselines[code] = view;
+        }
+      }
+      return TripRefresh(
+        update: deserializeTrip(data, code, hasPendingWrites: pending),
+        pending: pending,
+      );
+    } catch (e) {
+      debugPrint('[SquadSyncService] Refresh error: $e');
+      return null;
+    }
+  }
+
   /// Pure deserializer (public for unit tests). Tolerates missing fields and
   /// reads both document schemas (2 = maps keyed by id, 1 = legacy arrays).
   @visibleForTesting
@@ -293,4 +331,12 @@ class SquadSyncService {
     fallbackCode,
     hasPendingWrites: hasPendingWrites,
   );
+}
+
+/// Result of a server read for pull-to-refresh. [update] is `null` when the
+/// group document does not exist on the server yet.
+class TripRefresh {
+  final TripStateUpdate? update;
+  final bool pending;
+  const TripRefresh({required this.update, required this.pending});
 }

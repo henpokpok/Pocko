@@ -161,10 +161,7 @@ class HybridAiResult {
 
     if (data['items'] is List) {
       final list = data['items'] as List;
-      return list
-          .whereType<Map>()
-          .map(Map<String, dynamic>.from)
-          .toList();
+      return list.whereType<Map>().map(Map<String, dynamic>.from).toList();
     }
 
     if (data.containsKey('amount') || data.containsKey('title')) {

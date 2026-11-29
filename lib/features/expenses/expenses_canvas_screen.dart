@@ -22,6 +22,7 @@ import '../trip/trip_controller.dart';
 import '../trip/trip_permissions.dart';
 import '../trip/trip_state.dart';
 import 'expense_editor_sheet.dart';
+import '../trip/trip_refresh.dart';
 
 class ExpensesCanvasScreen extends ConsumerWidget {
   final VoidCallback onOpenCaptureModal;
@@ -325,6 +326,7 @@ class ExpensesCanvasScreen extends ConsumerWidget {
     final dateStrip = _DateFilterStrip(tripState: tripState);
 
     return TabScrollBody(
+      onRefresh: () => refreshTripFromGroup(context, ref),
       children: [
         AdaptiveColumns(
           leftFlex: 5,

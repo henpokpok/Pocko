@@ -28,6 +28,7 @@ import '../expenses/expense_editor_sheet.dart';
 import '../trip/require_trip.dart';
 import '../trip/trip_controller.dart';
 import '../trip/trip_state.dart';
+import '../trip/trip_refresh.dart';
 
 /// "Grade Pocko's work": every proposed match shows the logged expense next to
 /// the candidate slip with tactile ✓ Correct / ✕ Wrong buttons. Wrong lets the
@@ -876,6 +877,7 @@ class _SmartSlipMatcherScreenState
     }
 
     return TabScrollBody(
+      onRefresh: () => refreshTripFromGroup(context, ref),
       children: [
         AdaptiveColumns(
           leftFlex: 5,

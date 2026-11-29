@@ -18,6 +18,7 @@ import '../../models/expense_item.dart';
 import '../squad/squad_setup_screen.dart';
 import '../trip/squad_balance_card.dart';
 import '../trip/trip_controller.dart';
+import '../trip/trip_refresh.dart';
 
 /// Tab indexes used by [TripHomeScreen.onNavigateTab] (index 2 is the center + button).
 class PockoTabs {
@@ -317,7 +318,10 @@ class TripHomeScreen extends ConsumerWidget {
               Tactile(
                 onTap: () => onNavigateTab?.call(PockoTabs.expenses),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 4,
+                  ),
                   child: Text(
                     'See all →',
                     style: GoogleFonts.plusJakartaSans(
@@ -366,6 +370,7 @@ class TripHomeScreen extends ConsumerWidget {
     );
 
     return TabScrollBody(
+      onRefresh: () => refreshTripFromGroup(context, ref),
       children: [
         AdaptiveColumns(
           left: [
@@ -481,7 +486,10 @@ class _TopExpensesCard extends StatelessWidget {
               Tactile(
                 onTap: onSeeAll,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 4,
+                  ),
                   child: Text(
                     'See all →',
                     style: GoogleFonts.plusJakartaSans(

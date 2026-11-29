@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travmate/features/trip/trip_controller.dart';
 import 'package:travmate/features/trip/trip_state.dart';
@@ -29,6 +30,16 @@ class _FakeSync extends SquadSyncService {
 
   @override
   Future<TripStateUpdate?> fetchTrip(String squadCode) async => fetchResult;
+
+  /// `null` simulates "server unreachable".
+  TripRefresh? refreshResult;
+  int refreshCalls = 0;
+
+  @override
+  Future<TripRefresh?> refreshTrip(String squadCode) async {
+    refreshCalls++;
+    return refreshResult;
+  }
 
   @override
   Future<void> syncTripToCloud(TripState state, {String? writerId}) async {
@@ -183,5 +194,71 @@ void main() {
         expect(read().trip.members.any((m) => m.id == me.id), isFalse);
       },
     );
+  });
+
+  group('Pull-to-refresh and reconnect', () {
+    test('A friend\'s new expense arrives on refresh and is counted', () async {
+      final notifier = container.read(tripControllerProvider.notifier);
+      notifier.loadDemoTrip();
+      await _tick();
+      final trip = read().trip;
+      final extra = trip.expenses.first.copyWith(
+        id: 'friend_new_1',
+        title: 'Matcha from Maya',
+      );
+      fake.refreshResult = TripRefresh(
+        update: TripStateUpdate(
+          trip: trip.copyWith(expenses: [...trip.expenses, extra]),
+          writerId: 'friend-device',
+        ),
+        pending: false,
+      );
+      final result = await notifier.refreshFromCloud();
+      expect(result.outcome, TripRefreshOutcome.updated);
+      expect(result.newExpenses, 1);
+      expect(read().trip.expenses.any((e) => e.id == 'friend_new_1'), isTrue);
+    });
+
+    test('Offline refresh says so and keeps the local copy', () async {
+      final notifier = container.read(tripControllerProvider.notifier);
+      notifier.loadDemoTrip();
+      await _tick();
+      final before = read().trip.expenses.length;
+      fake.refreshResult = null;
+      final result = await notifier.refreshFromCloud();
+      expect(result.outcome, TripRefreshOutcome.offline);
+      expect(read().trip.expenses.length, before);
+    });
+
+    test('Nothing new reads as up to date', () async {
+      final notifier = container.read(tripControllerProvider.notifier);
+      notifier.loadDemoTrip();
+      await _tick();
+      fake.refreshResult = TripRefresh(
+        update: TripStateUpdate(trip: read().trip, writerId: 'friend-device'),
+        pending: false,
+      );
+      final result = await notifier.refreshFromCloud();
+      expect(result.outcome, TripRefreshOutcome.upToDate);
+      expect(result.newExpenses, 0);
+    });
+
+    test('A dropped live listener re-attaches by itself', () {
+      fakeAsync((async) {
+        final notifier = container.read(tripControllerProvider.notifier);
+        notifier.loadDemoTrip();
+        async.flushMicrotasks();
+        final code = read().squadCode;
+        expect(fake.subscribed, [code]);
+
+        fake.controllers[code]!.close();
+        async.flushMicrotasks();
+        expect(read().syncStatus, SyncStatus.offline);
+
+        async.elapse(const Duration(seconds: 4));
+        expect(fake.subscribed, [code, code], reason: 'listener re-attached');
+        expect(read().syncStatus, SyncStatus.connecting);
+      });
+    });
   });
 }

@@ -927,11 +927,7 @@ class _PrivacySceneState extends State<_PrivacyScene>
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  bottom: 2,
-                  child: PockoMascot(size: pocko),
-                ),
+                Positioned(left: 0, bottom: 2, child: PockoMascot(size: pocko)),
               ],
             );
           },

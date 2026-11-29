@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Shared responsive breakpoints.
 class Breakpoints {
   Breakpoints._();
@@ -78,10 +80,14 @@ class TabScrollBody extends StatelessWidget {
   final List<Widget> children;
   final double maxWidth;
 
+  /// When set, pulling down from the top runs it (pull-to-refresh).
+  final Future<void> Function()? onRefresh;
+
   const TabScrollBody({
     super.key,
     required this.children,
     this.maxWidth = 1080,
+    this.onRefresh,
   });
 
   @override
@@ -91,21 +97,40 @@ class TabScrollBody extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(
-            wide ? 28 : 20,
-            12,
-            wide ? 28 : 20,
-            wide ? 40 : 116,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+        child: _refreshable(
+          SingleChildScrollView(
+            physics: onRefresh == null
+                ? const BouncingScrollPhysics()
+                : const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(
+              wide ? 28 : 20,
+              12,
+              wide ? 28 : 20,
+              wide ? 40 : 116,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _refreshable(Widget scroll) {
+    final refresh = onRefresh;
+    if (refresh == null) return scroll;
+    return RefreshIndicator(
+      key: const ValueKey('pull_to_refresh'),
+      onRefresh: refresh,
+      color: AppTheme.primaryEmerald,
+      backgroundColor: Colors.white,
+      displacement: 28,
+      child: scroll,
     );
   }
 }
